@@ -1,0 +1,14 @@
+# Salida de build.ps1 (se regenera compilando)
+GameData/CustomLoadingScreens/Plugins/*.dll
+GameData/CustomLoadingScreens/Plugins/*.pdb
+
+# Zips de release (se suben a GitHub Releases, no al repo)
+dist/
+
+# Basura de editores / sistema
+.vs/
+.vscode/
+*.user
+*.suo
+Thumbs.db
+desktop.ini
