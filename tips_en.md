@@ -97,7 +97,7 @@
 9. Never ask a kerbal whether Eeloo is a planet or not, as it may start an uncontrollable fight.
 10. If you find an asteroid on a collision course with Kerbin, you'll probably want to redirect it. Otherwise, absolutely nothing will happen. What did you expect?
 
-## SPACECENTER: loading the Space Center (9)
+## SPACECENTER loading the Space Center (9)
 
 1. Upgraded buildings are better than non-upgraded buildings.
 2. To recover science, bring back the ship that holds the science.
