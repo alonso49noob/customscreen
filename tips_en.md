@@ -2,7 +2,7 @@
 
 92 tips, grouped by the loading screen they appear on.
 
-## ANY — any loading screen (27)
+## ANY any loading screen (27)
 
 1. Keep your kerbals inside the ship and the ship off the ground.
 2. To reach space, go up until you are in space.
@@ -32,7 +32,7 @@
 26. If you want to land on another planet, bringing an engine is recommended. And fuel for the engine.
 27. On Gilly, don't let your kerbals jump. Or take a step. Or breathe too hard.
 
-## FLIGHT — launching or loading a vessel (29)
+## FLIGHT launching or loading a vessel (29)
 
 1. Before liftoff, make sure the engine is on.
 2. Press space to activate the next stage. Press space again to regret it.
@@ -64,7 +64,7 @@
 28. If you have solar panels on board, it's best to deploy them once you reach space.
 29. Before going on EVA, make sure the kerbal and the ship share an orbit.
 
-## EDITOR — entering the VAB / SPH (17)
+## EDITOR entering the VAB / SPH (17)
 
 1. Rockets work better with the top on top.
 2. Put the engines on the end that faces down.
@@ -84,7 +84,7 @@
 16. If you want to build a one-way suborbital rocket, ask yourself one thing: missile or rocket?
 17. If you want your probes to go farther, give them an antenna. Or launch them from farther away.
 
-## TRACKSTATION — entering the Tracking Station (10)
+## TRACKSTATION entering the Tracking Station (10)
 
 1. Ships in orbit stay in orbit. Ships that aren't, don't.
 2. Those dots circling Kerbin are your mistakes, sorted by altitude.
@@ -97,7 +97,7 @@
 9. Never ask a kerbal whether Eeloo is a planet or not, as it may start an uncontrollable fight.
 10. If you find an asteroid on a collision course with Kerbin, you'll probably want to redirect it. Otherwise, absolutely nothing will happen. What did you expect?
 
-## SPACECENTER — loading the Space Center (9)
+## SPACECENTER: loading the Space Center (9)
 
 1. Upgraded buildings are better than non-upgraded buildings.
 2. To recover science, bring back the ship that holds the science.
