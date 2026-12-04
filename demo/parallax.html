@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Demo parallax</title>
+<style>
+/* VOICE  herramienta de trabajo, oscura como una pantalla de carga
+   IDEA   el monitor del juego: la pantalla de carga real, a 16:9, con la franja de consejo del mod
+   PICTURE el lienzo 16:9 animado con las dos capas
+   COLOUR negro de pantalla, gris grafito, amarillo del encabezado del mod (#ffc733)
+   TYPE   system-ui
+   LAYOUT lienzo arriba a todo el ancho, estado debajo, controles en columnas que se apilan */
+:root{color-scheme:dark;--bg:#0e0f12;--panel:#17191e;--ink:#eceae4;--mute:#9a9ca3;--acc:#ffc733;--line:#2a2d35;--ok:#4cd28a;--bad:#ff5a4f}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,"Segoe UI",sans-serif}
+main{max-width:1240px;margin:0 auto;padding:16px}
+h1{font-size:22px;line-height:1.1;margin:4px 0 12px}
+.stage{position:relative;aspect-ratio:16/9;background:#000;border-radius:6px;overflow:hidden}
+.stage canvas{position:absolute;inset:0;width:100%;height:100%}
+.bar{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;margin:10px 0 4px;color:var(--mute);font-size:14px}
+.pill{padding:3px 10px;border-radius:99px;font-weight:600;color:#0e0f12;background:var(--ok)}
+.pill.frozen{background:var(--bad)}
+.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:12px}
+fieldset{border:1px solid var(--line);border-radius:6px;background:var(--panel);padding:10px 14px 12px;margin:0}
+legend{padding:0 6px;color:var(--acc);font-weight:600}
+label{display:block;margin:6px 0}
+.row{display:flex;justify-content:space-between;gap:10px}
+.row b{font-weight:500}
+input[type=range]{width:100%;accent-color:var(--acc);height:28px}
+input[type=checkbox],input[type=radio]{accent-color:var(--acc);width:18px;height:18px;vertical-align:-3px;margin-right:6px}
+select,input[type=file],button{font:inherit;font-size:15px;color:var(--ink);background:#22252c;border:1px solid var(--line);border-radius:5px;padding:6px 10px;max-width:100%}
+button{cursor:pointer;min-height:40px}
+button:hover{border-color:var(--acc)}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+pre{margin:6px 0 0;padding:10px;background:#0b0c0f;border:1px solid var(--line);border-radius:5px;overflow-x:auto;font-size:13px}
+.note{color:var(--mute);font-size:13px;margin:6px 0 0}
+</style>
+</head>
+<body>
+<main>
+<h1>Demo de pantalla de carga con parallax</h1>
+<div class="stage"><canvas id="cv"></canvas></div>
+<div class="bar">
+  <span id="st" class="pill">Dibujando</span>
+  <span class="num" id="clk"></span>
+  <span class="num" id="ratio"></span>
+</div>
+
+<div class="grid">
+  <fieldset>
+    <legend>Movimiento</legend>
+    <label><span class="row">Amplitud del fondo <b class="num" id="v-bgAmp"></b></span><input type="range" id="bgAmp" min="0" max="60" value="12"></label>
+    <label><span class="row">Amplitud del personaje <b class="num" id="v-fgAmp"></b></span><input type="range" id="fgAmp" min="0" max="140" value="36"></label>
+    <label><span class="row">Zoom del fondo <b class="num" id="v-bgZoom"></b></span><input type="range" id="bgZoom" min="0" max="10" step="0.5" value="3"></label>
+    <label><span class="row">Zoom del personaje <b class="num" id="v-fgZoom"></b></span><input type="range" id="fgZoom" min="0" max="15" step="0.5" value="6"></label>
+    <label><span class="row">Duración de un vaivén <b class="num" id="v-period"></b></span><input type="range" id="period" min="4" max="40" value="16"></label>
+  </fieldset>
+
+  <fieldset>
+    <legend>Escena</legend>
+    <label>Composición
+      <select id="frame"><option value="0">Fondo a pantalla completa</option><option value="1">Fondo en un cuadro, como GTA V</option></select></label>
+    <label><span class="row">Altura del personaje <b class="num" id="v-fgSize"></b></span><input type="range" id="fgSize" min="40" max="120" value="88"></label>
+    <label><input type="checkbox" id="tips" checked>Franja de consejo y texto "Cargando"</label>
+    <label><input type="checkbox" id="outline">Ver contornos de las capas</label>
+    <label>Fondo <input type="file" id="f-bg" accept="image/*"></label>
+    <label>Personaje (PNG con transparencia) <input type="file" id="f-fg" accept="image/png,image/webp"></label>
+  </fieldset>
+
+  <fieldset>
+    <legend>Congelamientos de KSP</legend>
+    <label><input type="checkbox" id="freeze" checked>Simular cargas que bloquean el juego</label>
+    <label><input type="radio" name="clock" value="acc" checked>Reloj acumulado, dt limitado a 0,05 s (como el Update del mod)</label>
+    <label><input type="radio" name="clock" value="real">Reloj real (realtimeSinceStartup)</label>
+    <p class="note">Mientras KSP carga no se llama a OnGUI y la imagen se queda quieta. Con el reloj real, al volver da un salto; con el acumulado sigue desde donde se paró.</p>
+    <div class="row" style="margin-top:10px"><button id="pause">Pausa</button><button id="reset">Valores por defecto</button></div>
+  </fieldset>
+
+  <fieldset>
+    <legend>Valores para settings.cfg</legend>
+    <pre id="cfg"></pre>
+    <div class="row" style="margin-top:8px"><button id="copy">Copiar</button><span class="note" id="copied"></span></div>
+    <p class="note">Nombres provisionales: así podrían quedar las opciones en el mod.</p>
+  </fieldset>
+</div>
+</main>
+
+<script>
+{
+const DEF_SRC = {
+  bg: 'fondo.png',       // copias de D:/descargas/imagesssss.png
+  fg: 'personaje.png'    // y de "Alienígenas en Choppers Cromadas(1).png"
+};
+const TIP = 'Si el cohete se desarma al despegar, considera añadir menos cohete.';
+const KEYS = ['bgAmp','fgAmp','bgZoom','fgZoom','period','fgSize'];
+const UNITS = {bgAmp:' px',fgAmp:' px',bgZoom:' %',fgZoom:' %',period:' s',fgSize:' %'};
+const DEFAULTS = {};
+const P = {};
+const $ = id => document.getElementById(id);
+const cv = $('cv'), ctx = cv.getContext('2d');
+const L = {bg:null, fg:null, err:{}};
+
+function readParams(){
+  for (const k of KEYS){ P[k] = +$(k).value; $('v-'+k).textContent = $(k).value + UNITS[k]; }
+  P.frame = $('frame').value === '1';
+  P.tips = $('tips').checked; P.outline = $('outline').checked; P.freeze = $('freeze').checked;
+  P.clock = document.querySelector('input[name=clock]:checked').value;
+  $('ratio').textContent = 'Relación de parallax: ' + (P.bgAmp ? (P.fgAmp / P.bgAmp).toFixed(1) + '×' : 'solo se mueve el personaje');
+  $('cfg').textContent =
+`parallax = true
+parallaxBgAmplitude = ${P.bgAmp}     // px a 1080p
+parallaxFgAmplitude = ${P.fgAmp}
+parallaxBgZoom = ${P.bgZoom}         // %
+parallaxFgZoom = ${P.fgZoom}
+parallaxPeriod = ${P.period}         // segundos por vaivén
+parallaxFgHeight = ${P.fgSize}       // % de la altura de pantalla
+parallaxFramed = ${P.frame}`;
+}
+
+function load(key, src){
+  const im = new Image();
+  im.onload = () => { L[key] = im; L.err[key] = false; };
+  im.onerror = () => { L[key] = null; L.err[key] = true; };
+  im.src = src;
+}
+
+function fit(){
+  const r = cv.getBoundingClientRect(), d = window.devicePixelRatio || 1;
+  cv.width = Math.round(r.width * d); cv.height = Math.round(r.height * d);
+}
+
+function wrap(text, maxW){
+  const words = text.split(' '), lines = []; let cur = '';
+  for (const w of words){
+    const t = cur ? cur + ' ' + w : w;
+    if (ctx.measureText(t).width > maxW && cur){ lines.push(cur); cur = w; } else cur = t;
+  }
+  if (cur) lines.push(cur);
+  return lines;
+}
+
+function shadowText(t, x, y, color){
+  ctx.fillStyle = 'rgba(0,0,0,.8)'; ctx.fillText(t, x + 2, y + 2);
+  ctx.fillStyle = color; ctx.fillText(t, x, y);
+}
+
+function outline(x, y, w, h, color, name){
+  ctx.save(); ctx.strokeStyle = color; ctx.lineWidth = 2; ctx.setLineDash([8, 6]);
+  ctx.strokeRect(x, y, w, h); ctx.setLineDash([]);
+  ctx.font = `600 ${Math.max(12, cv.height / 50)}px system-ui`; ctx.fillStyle = color;
+  ctx.fillText(name, Math.max(x, 0) + 8, Math.max(y, 0) + cv.height / 30); ctx.restore();
+}
+
+function draw(t, realNow){
+  const W = cv.width, H = cv.height, k = H / 1080;
+  ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
+  const ph = 2 * Math.PI * t / P.period;
+  const dx = Math.sin(ph), dy = Math.sin(ph * 0.73) * 0.4;  // vaivén suave, casi horizontal
+  const z = 0.5 - 0.5 * Math.cos(ph);                         // 0..1 para el zoom
+
+  // Capa 1: fondo (se mueve poco)
+  const R = P.frame ? {x: W * 0.12, y: H * 0.15, w: W * 0.76, h: H * 0.62} : {x: 0, y: 0, w: W, h: H};
+  if (L.bg){
+    const a = P.bgAmp * k;
+    const s = Math.max((R.w + 2 * a) / L.bg.width, (R.h + 2 * a) / L.bg.height) * (1 + P.bgZoom / 100 * z);
+    const w = L.bg.width * s, h = L.bg.height * s;
+    const x = R.x + (R.w - w) / 2 + dx * a, y = R.y + (R.h - h) / 2 + dy * a;
+    ctx.save(); ctx.beginPath(); ctx.rect(R.x, R.y, R.w, R.h); ctx.clip();
+    ctx.drawImage(L.bg, x, y, w, h); ctx.restore();
+    if (P.frame){ ctx.strokeStyle = 'rgba(255,255,255,.12)'; ctx.lineWidth = 2 * k; ctx.strokeRect(R.x, R.y, R.w, R.h); }
+    if (P.outline) outline(x, y, w, h, '#ffc733', 'fondo');
+  }
+
+  // Capa 2: personaje (se mueve más, anclado abajo y centrado)
+  if (L.fg){
+    const a = P.fgAmp * k;
+    const h = H * P.fgSize / 100 * (1 + P.fgZoom / 100 * z), w = L.fg.width * h / L.fg.height;
+    const x = (W - w) / 2 + dx * a, y = H * 1.04 - h + dy * a;
+    ctx.drawImage(L.fg, x, y, w, h);
+    if (P.outline) outline(x, y, w, h, '#4fd1ff', 'personaje');
+  }
+
+  if (!L.bg || !L.fg){
+    const miss = [!L.bg && 'el fondo', !L.fg && 'el personaje'].filter(Boolean).join(' y ');
+    const loading = !L.err.bg && !L.err.fg;
+    ctx.font = `600 ${Math.max(14, H / 30)}px system-ui`; ctx.textAlign = 'center';
+    shadowText(loading ? 'Cargando capas…' : `No encuentro ${miss}: elígelo en "Escena"`, W / 2, H / 2, '#fff');
+    ctx.textAlign = 'start';
+  }
+
+  // Franja de consejo y "Cargando", con las mismas medidas que OnGUI() del mod
+  if (P.tips){
+    const m = H / 25, tipF = Math.max(14, H / 45), headF = Math.max(12, H / 60), tipW = W * 0.62;
+    ctx.font = `${tipF}px system-ui`;
+    const lines = wrap(TIP, tipW), tipH = lines.length * tipF * 1.25, headH = headF * 1.3;
+    const bandH = tipH + headH + m * 1.6;
+    ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fillRect(0, H - bandH, W, bandH);
+    const y = H - m - tipH;
+    ctx.textBaseline = 'top';
+    ctx.font = `700 ${headF}px system-ui`; shadowText('CONSEJO KERBAL', m, y - headH - 4, '#ffc733');
+    ctx.font = `${tipF}px system-ui`;
+    lines.forEach((l, i) => shadowText(l, m, y + i * tipF * 1.25, '#fff'));
+    const big = Math.max(18, H / 30), dots = Math.floor(realNow * 2) % 4;
+    ctx.font = `700 ${big}px system-ui`; ctx.textAlign = 'right'; ctx.textBaseline = 'bottom';
+    shadowText('Cargando' + '.'.repeat(dots), W - m, H - m, '#fff');
+    ctx.textAlign = 'start'; ctx.textBaseline = 'alphabetic';
+  }
+}
+
+// Bucle: imita a KSP, que deja de llamar a Update/OnGUI mientras carga
+let last = null, accT = 0, realT = 0, paused = false, freezeUntil = 0, nextFreeze = 3;
+function frame(ms){
+  const now = ms / 1000;
+  if (P.freeze && now >= nextFreeze && now >= freezeUntil){
+    freezeUntil = now + 1.2 + Math.random() * 2.3;
+    nextFreeze = freezeUntil + 1.5 + Math.random() * 3;
+  }
+  const frozen = P.freeze && now < freezeUntil;
+  $('st').textContent = frozen ? 'Congelado: KSP está cargando' : paused ? 'En pausa' : 'Dibujando';
+  $('st').classList.toggle('frozen', frozen);
+  if (!frozen){
+    const rdt = last === null ? 0 : now - last;   // tras un congelamiento, rdt es enorme
+    last = now;
+    if (!paused){ realT += rdt; accT += Math.min(rdt, 0.05); }
+    draw(P.clock === 'acc' ? accT : realT, now);
+    $('clk').textContent = `t acumulado ${accT.toFixed(1)} s · t real ${realT.toFixed(1)} s`;
+  }
+  requestAnimationFrame(frame);
+}
+
+for (const k of KEYS) DEFAULTS[k] = $(k).value;
+document.querySelectorAll('input,select').forEach(el => el.addEventListener('input', readParams));
+$('f-bg').addEventListener('change', e => e.target.files[0] && load('bg', URL.createObjectURL(e.target.files[0])));
+$('f-fg').addEventListener('change', e => e.target.files[0] && load('fg', URL.createObjectURL(e.target.files[0])));
+$('pause').addEventListener('click', () => { paused = !paused; $('pause').textContent = paused ? 'Seguir' : 'Pausa'; });
+$('reset').addEventListener('click', () => { for (const k of KEYS) $(k).value = DEFAULTS[k]; readParams(); });
+$('copy').addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText($('cfg').textContent); $('copied').textContent = 'Copiado'; }
+  catch { $('copied').textContent = 'Selecciona el texto y cópialo a mano'; }
+});
+const ro = new ResizeObserver(fit); ro.observe(cv);
+
+readParams(); fit();
+load('bg', DEF_SRC.bg); load('fg', DEF_SRC.fg);
+requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>

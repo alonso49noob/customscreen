@@ -34,6 +34,17 @@ namespace CustomLoadingScreens
         float rotateFadeTime = 0.6f; // duración del fundido cruzado entre imágenes
         bool rotateTips = true;      // cambiar también el consejo al cambiar de imagen
 
+        // Parallax: el fondo y la capa delantera (archivo _fg) se mueven a distinta amplitud
+        bool parallax = true;
+        float parallaxBgAmplitude = 12f; // px a 1080p
+        float parallaxFgAmplitude = 36f; // px a 1080p
+        float parallaxBgZoom = 3f;       // % de zoom extra en el punto máximo del vaivén
+        float parallaxFgZoom = 6f;
+        float parallaxPeriod = 16f;      // segundos que dura un vaivén completo
+        float parallaxFgHeight = 88f;    // altura de la capa delantera, % de la pantalla
+        bool parallaxFramed = false;     // fondo dentro de un cuadro, como en GTA V
+        const string FgSuffix = "_fg";   // fondo.png + fondo_fg.png = una pantalla con dos capas
+
         string language = "auto";
         bool tipsLoaded;
         string tipHeader = "CONSEJO KERBAL";
@@ -96,8 +107,23 @@ namespace CustomLoadingScreens
         enum State { Hidden, WaitingForScene, Holding, FadingOut }
         State state = State.Hidden;
         float alpha;
-        Texture2D current;
-        Texture2D previous;           // imagen saliente durante el fundido cruzado
+
+        // Una pantalla: el fondo y, si existe su archivo _fg, la capa delantera con transparencia
+        class Slide
+        {
+            public Texture2D bg;
+            public Texture2D fg;
+            public void Release()
+            {
+                if (bg != null) UnityEngine.Object.Destroy(bg);
+                if (fg != null) UnityEngine.Object.Destroy(fg);
+                bg = null;
+                fg = null;
+            }
+        }
+        Slide current;
+        Slide previous;               // pantalla saliente durante el fundido cruzado
+        float parallaxTime;           // reloj del parallax: acumula dt limitado, no salta tras una carga
         List<string> imageFiles = new List<string>();
         string currentFile;
         float nextRotateTime;         // tiempo (real) del próximo cambio de imagen
@@ -163,6 +189,14 @@ namespace CustomLoadingScreens
             n.TryGetValue("rotateInterval", ref rotateInterval);
             n.TryGetValue("rotateFadeTime", ref rotateFadeTime);
             n.TryGetValue("rotateTips", ref rotateTips);
+            n.TryGetValue("parallax", ref parallax);
+            n.TryGetValue("parallaxBgAmplitude", ref parallaxBgAmplitude);
+            n.TryGetValue("parallaxFgAmplitude", ref parallaxFgAmplitude);
+            n.TryGetValue("parallaxBgZoom", ref parallaxBgZoom);
+            n.TryGetValue("parallaxFgZoom", ref parallaxFgZoom);
+            n.TryGetValue("parallaxPeriod", ref parallaxPeriod);
+            n.TryGetValue("parallaxFgHeight", ref parallaxFgHeight);
+            n.TryGetValue("parallaxFramed", ref parallaxFramed);
             string mode = n.GetValue("scaleMode");
             if (!string.IsNullOrEmpty(mode)) cover = !mode.Trim().Equals("fit", StringComparison.OrdinalIgnoreCase);
             string s = n.GetValue("scenes");
@@ -404,15 +438,48 @@ namespace CustomLoadingScreens
             if (files.Count == 0) return false;
 
             string file = files[rng.Next(files.Count)];
-            Texture2D tex = LoadTexture(file);
-            if (tex == null) return false;
+            Slide slide = LoadSlide(file);
+            if (slide == null) return false;
             ClearPrevious();
-            if (current != null) Destroy(current);
-            current = tex;
+            if (current != null) current.Release();
+            current = slide;
             currentFile = file;
             imageFiles = files;
             nextRotateTime = Time.realtimeSinceStartup + rotateInterval;
             return true;
+        }
+
+        static Slide LoadSlide(string file)
+        {
+            Texture2D bg = LoadTexture(file);
+            if (bg == null) return null;
+            Slide s = new Slide { bg = bg };
+            string fgFile = FindForeground(file);
+            if (fgFile != null) s.fg = LoadTexture(fgFile);
+            return s;
+        }
+
+        // Busca "nombre_fg.*" junto a "nombre.*" sin distinguir mayúsculas (Linux/macOS sí las distinguen)
+        static string FindForeground(string file)
+        {
+            string want = Path.GetFileNameWithoutExtension(file) + FgSuffix;
+            foreach (string f in Directory.GetFiles(Path.GetDirectoryName(file)))
+            {
+                if (IsImage(f) && Path.GetFileNameWithoutExtension(f).Equals(want, StringComparison.OrdinalIgnoreCase))
+                    return f;
+            }
+            return null;
+        }
+
+        static bool IsImage(string f)
+        {
+            string ext = Path.GetExtension(f).ToLowerInvariant();
+            return ext == ".png" || ext == ".jpg" || ext == ".jpeg";
+        }
+
+        static bool IsForeground(string f)
+        {
+            return Path.GetFileNameWithoutExtension(f).EndsWith(FgSuffix, StringComparison.OrdinalIgnoreCase);
         }
 
         static Texture2D LoadTexture(string file)
@@ -443,11 +510,11 @@ namespace CustomLoadingScreens
             if (imageFiles.Count < 2) return;
             string file = currentFile;
             while (file == currentFile) file = imageFiles[rng.Next(imageFiles.Count)];
-            Texture2D tex = LoadTexture(file);
-            if (tex == null) return;
+            Slide slide = LoadSlide(file);
+            if (slide == null) return;
             ClearPrevious();
             previous = current;
-            current = tex;
+            current = slide;
             currentFile = file;
             crossfadeStart = Time.realtimeSinceStartup;
             if (showTips && rotateTips) currentTip = PickTip(targetScene);
@@ -455,18 +522,18 @@ namespace CustomLoadingScreens
 
         void ClearPrevious()
         {
-            if (previous != null) Destroy(previous);
+            if (previous != null) previous.Release();
             previous = null;
             crossfadeStart = -1f;
         }
 
+        // Las capas _fg no son pantallas por sí solas: se cargan junto a su fondo
         static void AddImages(string dir, List<string> files)
         {
             if (!Directory.Exists(dir)) return;
             foreach (string f in Directory.GetFiles(dir))
             {
-                string ext = Path.GetExtension(f).ToLowerInvariant();
-                if (ext == ".png" || ext == ".jpg" || ext == ".jpeg") files.Add(f);
+                if (IsImage(f) && !IsForeground(f)) files.Add(f);
             }
         }
 
@@ -480,6 +547,7 @@ namespace CustomLoadingScreens
             currentTip = showTips ? PickTip(scene) : null;
             Debug.Log("[CustomLoadingScreens] Mostrando pantalla: " + HighLogic.LoadedScene + " -> " + scene);
             StartMusic();
+            parallaxTime = 0f;
             // Opaca desde ya: no hay tiempo para un fundido de entrada, la escena empieza a
             // cargarse en este mismo frame y el OnGUI de este frame ya la dibuja.
             alpha = 1f;
@@ -511,6 +579,8 @@ namespace CustomLoadingScreens
             // Limitar dt: tras una carga síncrona el primer frame trae un delta enorme
             float dt = Mathf.Min(Time.unscaledDeltaTime, 0.05f);
             float now = Time.realtimeSinceStartup;
+            // Con el dt limitado, tras el congelamiento de la carga el movimiento sigue donde se quedó
+            if (state != State.Hidden) parallaxTime += dt;
             if (crossfadeStart >= 0f && now - crossfadeStart >= rotateFadeTime) ClearPrevious();
             if (rotateInterval > 0f && (state == State.WaitingForScene || state == State.Holding) && now >= nextRotateTime)
                 RotateImage();
@@ -534,10 +604,54 @@ namespace CustomLoadingScreens
                         state = State.Hidden;
                         StopMusic();
                         ClearPrevious();
-                        if (current != null) { Destroy(current); current = null; }
+                        if (current != null) { current.Release(); current = null; }
                     }
                     break;
             }
+        }
+
+        // ---------------- Parallax ----------------
+        // Movimiento común a las dos capas en el instante t (segundos del reloj acumulado).
+        // x, y: dirección del desplazamiento, de -1 a 1; cada capa la multiplica por su amplitud.
+        // zoom: de 0 a 1; cada capa lo multiplica por su % de zoom.
+        // parallaxPeriod: segundos que dura un vaivén completo.
+        void ParallaxMotion(float t, out float x, out float y, out float zoom)
+        {
+            // TODO(human): decide la curva del movimiento. Con estos ceros no se mueve nada.
+            x = 0f;
+            y = 0f;
+            zoom = 0f;
+        }
+
+        // Dibuja una pantalla (fondo + capa delantera) con opacidad a.
+        // mx, my y mz vienen de ParallaxMotion: el fondo los usa con poca amplitud y la capa
+        // delantera con mucha; esa diferencia es lo que da la profundidad.
+        void DrawSlide(Slide s, float a, float mx, float my, float mz)
+        {
+            float k = Screen.height / 1080f; // las amplitudes se configuran a 1080p
+            GUI.color = new Color(1f, 1f, 1f, a);
+
+            // Fondo: a pantalla completa o dentro de un cuadro con negro alrededor
+            Rect area = parallaxFramed
+                ? new Rect(Screen.width * 0.12f, Screen.height * 0.15f, Screen.width * 0.76f, Screen.height * 0.62f)
+                : new Rect(0, 0, Screen.width, Screen.height);
+            float amp = parallax ? parallaxBgAmplitude * k : 0f;
+            float grow = parallax ? 1f + parallaxBgZoom / 100f * mz : 1f;
+            // Se agranda lo justo para que el desplazamiento nunca deje ver los bordes
+            float w = (area.width + 2f * amp) * grow, h = (area.height + 2f * amp) * grow;
+            Rect bgRect = new Rect((area.width - w) / 2f + mx * amp, (area.height - h) / 2f + my * amp, w, h);
+            GUI.BeginGroup(area); // recorta el fondo al área (en modo cuadro no se sale)
+            GUI.DrawTexture(bgRect, s.bg, cover ? ScaleMode.ScaleAndCrop : ScaleMode.ScaleToFit, true);
+            GUI.EndGroup();
+
+            if (s.fg == null) return;
+            // Capa delantera: centrada y anclada abajo, así el zoom la hace crecer hacia arriba
+            // en vez de levantarle los pies. Se sale un 4 % por abajo, como el personaje de GTA V.
+            float fAmp = parallax ? parallaxFgAmplitude * k : 0f;
+            float fh = Screen.height * parallaxFgHeight / 100f * (parallax ? 1f + parallaxFgZoom / 100f * mz : 1f);
+            float fw = fh * s.fg.width / s.fg.height;
+            Rect fgRect = new Rect((Screen.width - fw) / 2f + mx * fAmp, Screen.height * 1.04f - fh + my * fAmp, fw, fh);
+            GUI.DrawTexture(fgRect, s.fg, ScaleMode.StretchToFill, true);
         }
 
         void OnGUI()
@@ -550,17 +664,16 @@ namespace CustomLoadingScreens
             GUI.color = new Color(1f, 1f, 1f, alpha);
             Rect full = new Rect(0, 0, Screen.width, Screen.height);
             GUI.DrawTexture(full, black);
-            ScaleMode sm = cover ? ScaleMode.ScaleAndCrop : ScaleMode.ScaleToFit;
+            float mx = 0f, my = 0f, mz = 0f;
+            if (parallax) ParallaxMotion(parallaxTime, out mx, out my, out mz);
             float blend = 1f;
             if (previous != null && crossfadeStart >= 0f)
             {
                 blend = rotateFadeTime <= 0f ? 1f : Mathf.Clamp01((Time.realtimeSinceStartup - crossfadeStart) / rotateFadeTime);
                 // En modo fit la imagen saliente se apaga para que no asome por las barras
-                GUI.color = new Color(1f, 1f, 1f, alpha * (cover ? 1f : 1f - blend));
-                GUI.DrawTexture(full, previous, sm, true);
+                DrawSlide(previous, alpha * (cover ? 1f : 1f - blend), mx, my, mz);
             }
-            GUI.color = new Color(1f, 1f, 1f, alpha * blend);
-            GUI.DrawTexture(full, current, sm, true);
+            DrawSlide(current, alpha * blend, mx, my, mz);
             GUI.color = new Color(1f, 1f, 1f, alpha);
 
             if (showText || showTips)
